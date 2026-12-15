@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.pytest_cache/
+/inputs/
+/results/
+*.npz
+*.pt
+*.pth
+*.ckpt
