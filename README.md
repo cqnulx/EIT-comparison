@@ -10,6 +10,12 @@ Use Python 3.10 or later. Install the wheel directly from [GitHub Releases](http
 python -m pip install https://github.com/cquqx/EIT-comparison/releases/download/v0.1.0/cpeit-0.1.0-py3-none-any.whl
 ```
 
+You can also install the same release from the GitHub source archive without Git.
+
+```bash
+python -m pip install https://codeload.github.com/cquqx/EIT-comparison/zip/refs/tags/v0.1.0
+```
+
 The package uses NumPy, SciPy, Matplotlib and PyTorch. Neural methods run on CUDA when available and otherwise use the CPU. For a specific CUDA version, install the [matching PyTorch build](https://pytorch.org/get-started/locally/) first.
 
 ## Reconstruct one frame
