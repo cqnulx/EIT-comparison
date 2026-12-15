@@ -9,3 +9,6 @@ __pycache__/
 *.pt
 *.pth
 *.ckpt
+/build/
+/dist/
+*.egg-info/

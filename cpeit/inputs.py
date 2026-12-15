@@ -88,8 +88,8 @@ def load_truth(folder):
     return None
 
 
-def cases():
-    directory = Path(__file__).resolve().parents[1] / "inputs"
+def cases(directory=None):
+    directory = Path.cwd() / "inputs" if directory is None else Path(directory)
     found = False
     if directory.exists():
         folders = [directory] + sorted(p for p in directory.iterdir() if p.is_dir())
