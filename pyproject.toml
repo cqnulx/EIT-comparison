@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cpeit"
-version = "0.1.0"
-description = "Twelve reconstruction methods for two-dimensional electrical impedance tomography"
+version = "0.2.0"
+description = "25 reconstruction methods for two-dimensional electrical impedance tomography"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.txt"]
 authors = [{name = "cquqx"}]
 keywords = ["EIT", "electrical impedance tomography", "inverse problems", "image reconstruction"]
 classifiers = [

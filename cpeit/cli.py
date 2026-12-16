@@ -1,10 +1,11 @@
-"""Run the twelve methods on an input directory or the built-in example."""
+"""Run all methods or one category on an input directory or the built-in example."""
 
+import argparse
 import os
 from pathlib import Path
 from time import perf_counter
 
-from . import METHODS, reconstruct
+from . import CATEGORIES, METHODS, reconstruct
 
 
 def save(path, result):
@@ -18,13 +19,25 @@ def save(path, result):
     np.savez_compressed(path, **result)
 
 
-def main(directory=None):
+def main(directory=None, argv=None):
     """Use the caller's working directory for the installed command."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--category", choices=tuple(CATEGORIES), help="Run only this group")
+    parser.add_argument("--list", action="store_true", help="List methods by category and exit")
+    args = parser.parse_args(argv)
+    groups = (args.category,) if args.category else tuple(CATEGORIES)
+    if args.list:
+        for group in groups:
+            print(f"{group} ({len(CATEGORIES[group])})")
+            for method in CATEGORIES[group]:
+                print(f"  {METHODS.index(method)+1:02d}  {method}")
+        return
+    selected = CATEGORIES[args.category] if args.category else METHODS
+
     for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
         os.environ.setdefault(key, "1")
 
     from .inputs import cases
-    from .nasdip import reconstruct_from_noser
 
     root = Path.cwd() if directory is None else Path(directory)
     for case, frame, truth in cases(root / "inputs"):
@@ -33,10 +46,13 @@ def main(directory=None):
         if truth is not None:
             save(folder / "00_Truth.npz", truth)
         reference = None
-        for index, name in enumerate(METHODS, 1):
-            print(f"[{case}] {index}/{len(METHODS)} {name}", flush=True)
+        for count, name in enumerate(selected, 1):
+            index = METHODS.index(name) + 1
+            print(f"[{case}] {count}/{len(selected)} {name}", flush=True)
             start = perf_counter()
             if name == "NASDIP" and reference is not None:
+                from .nasdip import reconstruct_from_noser
+
                 result = reconstruct_from_noser(frame, reference)
             else:
                 result = reconstruct(frame, method=name)

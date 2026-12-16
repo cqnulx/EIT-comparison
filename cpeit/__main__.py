@@ -1,4 +1,4 @@
-"""Run all reconstructions with python -m cpeit."""
+"""Run EIT reconstructions with python -m cpeit."""
 
 from .cli import main
 

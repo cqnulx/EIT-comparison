@@ -1,1 +1,1 @@
-include run_all.py requirements.txt
+include run_all.py requirements.txt SOURCES.md

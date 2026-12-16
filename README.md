@@ -1,22 +1,22 @@
 # cpeit
 
-**cpeit** reconstructs two-dimensional conductivity fields from electrical impedance tomography (EIT) measurements. It provides 12 methods that accept the same voltage frame and return conductivity values with their sampling coordinates. A built-in simulation lets you try a reconstruction without downloading a dataset or model weights.
+**cpeit** reconstructs two-dimensional conductivity fields from electrical impedance tomography (EIT) measurements. Its [25 methods](#methods) share one voltage frame format and return conductivity values with their sampling coordinates. The built-in simulation runs without external data or pretrained weights.
 
 ## Install
 
-Use Python 3.10 or later. Install the wheel directly from [GitHub Releases](https://github.com/cquqx/EIT-comparison/releases/tag/v0.1.0).
+Use Python 3.10 or later. Install the wheel directly from [GitHub Releases](https://github.com/cquqx/EIT-comparison/releases/tag/v0.2.0).
 
 ```bash
-python -m pip install https://github.com/cquqx/EIT-comparison/releases/download/v0.1.0/cpeit-0.1.0-py3-none-any.whl
+python -m pip install https://github.com/cquqx/EIT-comparison/releases/download/v0.2.0/cpeit-0.2.0-py3-none-any.whl
 ```
 
 You can also install the same release from the GitHub source archive without Git.
 
 ```bash
-python -m pip install https://codeload.github.com/cquqx/EIT-comparison/zip/refs/tags/v0.1.0
+python -m pip install https://codeload.github.com/cquqx/EIT-comparison/zip/refs/tags/v0.2.0
 ```
 
-The package uses NumPy, SciPy, Matplotlib and PyTorch. Neural methods run on CUDA when available and otherwise use the CPU. For a specific CUDA version, install the [matching PyTorch build](https://pytorch.org/get-started/locally/) first.
+cpeit uses NumPy, SciPy, Matplotlib and PyTorch. All methods support CPU execution. Most neural networks use CUDA when available. SIREN and WIRE-real run alongside the sparse solver on the CPU. For a specific CUDA version, install the [matching PyTorch build](https://pytorch.org/get-started/locally/) first.
 
 ## Reconstruct one frame
 
@@ -34,40 +34,83 @@ print(result["sampling"], xy.shape, sigma.shape)
 # element (636, 2) (636,)
 ```
 
-Use `cpeit.METHODS` to list all methods. The default is NOSER. Method names are case-insensitive and accept underscores in place of hyphens. Each implementation also exposes its own `reconstruct(frame)` function.
+The default method is NOSER. Names are case-insensitive and accept underscores in place of hyphens. Use `cpeit.METHODS` for the ordered list and `cpeit.CATEGORIES` to select a group.
 
 ```python
-from cpeit import greit
+for category, names in cpeit.CATEGORIES.items():
+    print(category, len(names))
 
-result = greit.reconstruct(frame)
+reconstruction = cpeit.reconstruct(frame, "Gauss-Newton")
 ```
 
-## Run all 12 methods
+## Run a comparison
 
-Run the following command in the directory where you want to keep your inputs and results.
+Run these commands in the directory where you keep your inputs and results. Use `--list` to see the available methods without starting a reconstruction.
+
+```bash
+python -m cpeit --list
+python -m cpeit --category regularization
+python -m cpeit --category unsupervised
+python -m cpeit --category supervised
+```
+
+To run all 25 methods with their defaults, use the installed `cpeit` command or run
 
 ```bash
 python -m cpeit
 ```
 
-The installed `cpeit` command does the same thing. With no input files, the command runs the example and writes one compressed NumPy file per method under `results/example/`. Neural methods fit models during the run, so the full comparison takes longer than the single NOSER example.
+With no input files, the runner writes one compressed NumPy file per method under `results/example/`. File numbers are fixed across runs, including when running a single category. Neural methods fit models during the run, so a full comparison takes longer than the single NOSER example.
 
-| Order | Method | Sampling | Implementation |
+## Methods
+
+The groups reflect how each method uses training data. The [source guide](SOURCES.md) links to the upstream implementations for the 13 additions in 0.2 and describes the changes for this package.
+
+### Regularization and classical inversion (11)
+
+These methods solve the inverse problem without fitting a neural network. This group includes classical backprojection, explicit penalties and iterative regularization by early stopping.
+
+| ID | Method | Sampling | Approach |
 | --- | --- | --- | --- |
-| 01 | NOSER | Element | [noser.py](cpeit/noser.py) |
-| 02 | DeepEIT | Node | [deepeit.py](cpeit/deepeit.py) |
-| 03 | NASDIP | Node | [nasdip.py](cpeit/nasdip.py) |
-| 04 | FFP | Node | [ffp.py](cpeit/ffp.py) |
-| 05 | GLSL | Pixel | [glsl.py](cpeit/glsl.py) |
-| 06 | GAT | Node | [gat.py](cpeit/gat.py) |
-| 07 | MR-EIT | Element | [mr_eit.py](cpeit/mr_eit.py) |
-| 08 | R-SIP | Pixel | [rsip.py](cpeit/rsip.py) |
-| 09 | SULEIT | Pixel | [suleit](cpeit/suleit/) |
-| 10 | GREIT | Pixel | [greit.py](cpeit/greit.py) |
-| 11 | TV-PDIPM | Element | [tv_pdipm.py](cpeit/tv_pdipm.py) |
-| 12 | IAS | Element | [ias.py](cpeit/ias.py) |
+| 01 | [NOSER](cpeit/noser.py) | Element | Sensitivity-weighted one-step inversion |
+| 05 | [GLSL](cpeit/glsl.py) | Pixel | Graph Laplacian and sparse contrast penalties |
+| 11 | [TV-PDIPM](cpeit/tv_pdipm.py) | Element | Primal-dual interior point solver for total variation |
+| 12 | [IAS](cpeit/ias.py) | Element | Iterative alternating sequential estimation |
+| 13 | [BP](cpeit/regularization.py) | Node | Backprojection along equipotential bands |
+| 14 | [Tikhonov](cpeit/regularization.py) | Element | Zero-order quadratic penalty |
+| 15 | [TSVD](cpeit/regularization.py) | Element | Truncated singular value decomposition |
+| 16 | [Gauss-Newton](cpeit/regularization.py) | Element | Nonlinear CEM updates with damping and backtracking |
+| 17 | [Landweber](cpeit/regularization.py) | Element | Early-stopped gradient iteration |
+| 18 | [CGLS](cpeit/regularization.py) | Element | Conjugate gradients for least squares |
+| 19 | [L1-FISTA](cpeit/regularization.py) | Element | Accelerated soft thresholding for sparse contrast |
 
-NASDIP screens candidate architectures against the spectrum of a NOSER reconstruction. The batch runner reuses the same frame's NOSER result. SULEIT selects 208 adjacent-drive measurements, trains on separately simulated voltages, selects a model by validation loss, and refines the prediction on a 64 × 64 grid.
+### Unsupervised (9)
+
+These networks fit voltage measurements without reference conductivity images. NASDIP screens architectures with a NOSER reconstruction. SULEIT trains on simulated voltages with a voltage consistency loss and refines the target estimate.
+
+| ID | Method | Sampling | Approach |
+| --- | --- | --- | --- |
+| 02 | [DeepEIT](cpeit/deepeit.py) | Node | Deep image prior with voltage fitting |
+| 03 | [NASDIP](cpeit/nasdip.py) | Node | Architecture search using a NOSER spectrum |
+| 04 | [FFP](cpeit/ffp.py) | Node | Fourier feature prior with total variation |
+| 06 | [GAT](cpeit/gat.py) | Node | Graph attention on the inverse mesh |
+| 07 | [MR-EIT](cpeit/mr_eit.py) | Element | Multiresolution mesh feature fusion |
+| 08 | [R-SIP](cpeit/rsip.py) | Pixel | Shallow image prior with total variation |
+| 09 | [SULEIT](cpeit/suleit/) | Pixel | Voltage-only training and per-frame refinement |
+| 20 | [SIREN](cpeit/implicit.py) | Node | Sinusoidal coordinate network |
+| 21 | [WIRE-real](cpeit/implicit.py) | Node | Real Gabor coordinate network |
+
+### Supervised (5)
+
+GREIT learns a linear map from simulated responses to desired images. The four neural methods each train on 384 synthetic voltage–image pairs and select a model on 64 held-out pairs. The linearized simulator uses the input geometry. The target image is kept separate.
+
+| ID | Method | Sampling | Approach |
+| --- | --- | --- | --- |
+| 10 | [GREIT](cpeit/greit.py) | Pixel | Linear reconstruction matrix calibrated on simulated targets |
+| 22 | [Tikhonov-UNet](cpeit/supervised/) | Pixel | U-Net postprocessing of a Tikhonov image |
+| 23 | [FC-UNet](cpeit/supervised/) | Pixel | Trainable voltage-to-image layer and U-Net |
+| 24 | [Learned-Iterative](cpeit/supervised/) | Pixel | Three learned steps with voltage residual updates |
+| 25 | [FNO](cpeit/supervised/) | Pixel | Fourier neural operator on projected images and coordinates |
 
 ## Use your own data
 
@@ -121,4 +164,4 @@ The repository script reads `inputs/` and writes `results/` beside `run_all.py`.
 
 ## License
 
-[MIT](LICENSE)
+cpeit is released under the [MIT license](LICENSE). See the [third-party notices](THIRD_PARTY_NOTICES.txt) for the upstream license terms.
