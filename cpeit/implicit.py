@@ -1,4 +1,4 @@
-"""Voltage-only coordinate networks using SIREN and real WIRE layers."""
+"""Voltage-only coordinate networks for per-frame EIT."""
 
 import math
 
@@ -33,6 +33,56 @@ class RealGabor(nn.Module):
         return carrier * torch.exp(-(3 * self.envelope(x)).square())
 
 
+class GaborFilters(nn.Module):
+    """Multiply learned features by spatially localized coordinate filters."""
+
+    def __init__(self, width=48):
+        super().__init__()
+        self.centres = nn.Parameter(torch.empty(3, width, 2).uniform_(-1, 1))
+        self.log_precision = nn.Parameter(torch.ones(3, width))
+        self.waves = nn.ModuleList(nn.Linear(2, width) for _ in range(3))
+        self.mix = nn.ModuleList(nn.Linear(width, width) for _ in range(2))
+
+    def _filter(self, x, i):
+        d2 = (x[:, None, :] - self.centres[i]).square().sum(-1)
+        window = torch.exp(-0.5 * self.log_precision[i].exp() * d2)
+        return window * torch.sin(8 * self.waves[i](x))
+
+    def forward(self, x):
+        h = self._filter(x, 0)
+        for i, linear in enumerate(self.mix, start=1):
+            h = linear(h) * self._filter(x, i)
+        return h
+
+
+class SplineLayer(nn.Module):
+    """Add a learnable spline and a SiLU term on each edge of a KAN."""
+
+    def __init__(self, inputs, outputs):
+        super().__init__()
+        self.base = nn.Linear(inputs, outputs)
+        self.spline = nn.Linear(inputs * 11, outputs, bias=False)
+        self.register_buffer("knots", torch.arange(-7, 8) / 4)
+
+    def forward(self, x):
+        t = self.knots
+        values = x.unsqueeze(-1)
+        basis = ((values >= t[:-1]) & (values < t[1:])).to(x.dtype)
+        for order in range(1, 4):
+            left = (values - t[: -order - 1]) * basis[..., :-1]
+            right = (t[order + 1 :] - values) * basis[..., 1:]
+            basis = (left + right) * (4 / order)
+        return self.base(torch.nn.functional.silu(x)) + self.spline(basis.flatten(1))
+
+
+def _network(layer):
+    if layer is GaborFilters:
+        return nn.Sequential(GaborFilters(), nn.Linear(48, 1))
+    if layer is SplineLayer:
+        return nn.Sequential(SplineLayer(2, 16), nn.Tanh(), SplineLayer(16, 16), nn.Linear(16, 1))
+    return nn.Sequential(layer(2, 48, first=True), layer(48, 48), nn.Linear(48, 1))
+
+
 def _fit(frame, layer):
     # The sparse forward and adjoint solves use SciPy on the CPU.
     problem = NodalProblem(frame, torch.device("cpu"))
@@ -45,7 +95,7 @@ def _fit(frame, layer):
 
     with torch.random.fork_rng(devices=[]):
         torch.random.default_generator.manual_seed(2026)
-        net = nn.Sequential(layer(2, 48, first=True), layer(48, 48), nn.Linear(48, 1)).double()
+        net = _network(layer).double()
         nn.init.normal_(net[-1].weight, std=0.002)
         nn.init.constant_(net[-1].bias, math.log((bg - low) / (high - bg)))
     optimizer = torch.optim.Adam(net.parameters(), lr=0.001 if layer is Sine else 0.004)
@@ -73,3 +123,13 @@ def siren(frame):
 def wire_real(frame):
     """Fit real Gabor wavelet layers to one measured voltage frame."""
     return _fit(frame, RealGabor)
+
+
+def gabor_net(frame):
+    """Fit a multiplicative filter network to electrode voltages."""
+    return _fit(frame, GaborFilters)
+
+
+def kan(frame):
+    """Fit a coordinate network with cubic B-spline edge functions."""
+    return _fit(frame, SplineLayer)

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cpeit"
-version = "0.2.0"
-description = "25 reconstruction methods for two-dimensional electrical impedance tomography"
+version = "0.3.0"
+description = "35 reconstruction methods for two-dimensional electrical impedance tomography"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"

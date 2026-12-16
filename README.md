@@ -1,22 +1,22 @@
 # cpeit
 
-**cpeit** reconstructs two-dimensional conductivity fields from electrical impedance tomography (EIT) measurements. Its [25 methods](#methods) share one voltage frame format and return conductivity values with their sampling coordinates. The built-in simulation runs without external data or pretrained weights.
+**cpeit** reconstructs two-dimensional conductivity fields from electrical impedance tomography (EIT) measurements. Its [35 methods](#methods) share one voltage frame format and return conductivity values with their sampling coordinates. The built-in simulation runs without external data or pretrained weights.
 
 ## Install
 
-Use Python 3.10 or later. Install the wheel directly from [GitHub Releases](https://github.com/cquqx/EIT-comparison/releases/tag/v0.2.0).
+Use Python 3.10 or later. Install the wheel directly from [GitHub Releases](https://github.com/cquqx/EIT-comparison/releases/tag/v0.3.0).
 
 ```bash
-python -m pip install https://github.com/cquqx/EIT-comparison/releases/download/v0.2.0/cpeit-0.2.0-py3-none-any.whl
+python -m pip install https://github.com/cquqx/EIT-comparison/releases/download/v0.3.0/cpeit-0.3.0-py3-none-any.whl
 ```
 
 You can also install the same release from the GitHub source archive without Git.
 
 ```bash
-python -m pip install https://codeload.github.com/cquqx/EIT-comparison/zip/refs/tags/v0.2.0
+python -m pip install https://codeload.github.com/cquqx/EIT-comparison/zip/refs/tags/v0.3.0
 ```
 
-cpeit uses NumPy, SciPy, Matplotlib and PyTorch. All methods support CPU execution. Most neural networks use CUDA when available. SIREN and WIRE-real run alongside the sparse solver on the CPU. For a specific CUDA version, install the [matching PyTorch build](https://pytorch.org/get-started/locally/) first.
+cpeit uses NumPy, SciPy, Matplotlib and PyTorch. All methods support CPU execution. Most neural networks use CUDA when available. SIREN, WIRE-real, GaborNet and KAN run alongside the sparse solver on the CPU. For a specific CUDA version, install the [matching PyTorch build](https://pytorch.org/get-started/locally/) first.
 
 ## Reconstruct one frame
 
@@ -54,7 +54,7 @@ python -m cpeit --category unsupervised
 python -m cpeit --category supervised
 ```
 
-To run all 25 methods with their defaults, use the installed `cpeit` command or run
+To run all 35 methods with their defaults, use the installed `cpeit` command or run
 
 ```bash
 python -m cpeit
@@ -64,9 +64,9 @@ With no input files, the runner writes one compressed NumPy file per method unde
 
 ## Methods
 
-The groups reflect how each method uses training data. The [source guide](SOURCES.md) links to the upstream implementations for the 13 additions in 0.2 and describes the changes for this package.
+The groups reflect how each method uses training data. The [source guide](SOURCES.md) links to the upstream implementations for the 23 additions in 0.2 and 0.3 and describes the changes for this package.
 
-### Regularization and classical inversion (11)
+### Regularization and classical inversion (14)
 
 These methods solve the inverse problem without fitting a neural network. This group includes classical backprojection, explicit penalties and iterative regularization by early stopping.
 
@@ -83,8 +83,11 @@ These methods solve the inverse problem without fitting a neural network. This g
 | 17 | [Landweber](cpeit/regularization.py) | Element | Early-stopped gradient iteration |
 | 18 | [CGLS](cpeit/regularization.py) | Element | Conjugate gradients for least squares |
 | 19 | [L1-FISTA](cpeit/regularization.py) | Element | Accelerated soft thresholding for sparse contrast |
+| 26 | [D-bar](cpeit/dbar.py) | Pixel | Truncated scattering transform and D-bar integral equation |
+| 27 | [Gaussian-MAP](cpeit/spatial.py) | Pixel | Gaussian smoothness prior with spatial covariance |
+| 28 | [OMP](cpeit/spatial.py) | Pixel | Orthogonal matching pursuit on a disk dictionary |
 
-### Unsupervised (9)
+### Unsupervised (11)
 
 These networks fit voltage measurements without reference conductivity images. NASDIP screens architectures with a NOSER reconstruction. SULEIT trains on simulated voltages with a voltage consistency loss and refines the target estimate.
 
@@ -99,10 +102,12 @@ These networks fit voltage measurements without reference conductivity images. N
 | 09 | [SULEIT](cpeit/suleit/) | Pixel | Voltage-only training and per-frame refinement |
 | 20 | [SIREN](cpeit/implicit.py) | Node | Sinusoidal coordinate network |
 | 21 | [WIRE-real](cpeit/implicit.py) | Node | Real Gabor coordinate network |
+| 29 | [GaborNet](cpeit/implicit.py) | Node | Multiplicative Gabor filters on mesh coordinates |
+| 30 | [KAN](cpeit/implicit.py) | Node | Learned spline functions on coordinate network edges |
 
-### Supervised (5)
+### Supervised (10)
 
-GREIT learns a linear map from simulated responses to desired images. The four neural methods each train on 384 synthetic voltage–image pairs and select a model on 64 held-out pairs. The linearized simulator uses the input geometry. The target image is kept separate.
+GREIT learns a linear map from simulated responses to desired images. The nine neural methods each train on 384 synthetic voltage–image pairs and select a model on 64 held-out pairs. The linearized simulator uses the input geometry. The target image is kept separate.
 
 | ID | Method | Sampling | Approach |
 | --- | --- | --- | --- |
@@ -111,6 +116,11 @@ GREIT learns a linear map from simulated responses to desired images. The four n
 | 23 | [FC-UNet](cpeit/supervised/) | Pixel | Trainable voltage-to-image layer and U-Net |
 | 24 | [Learned-Iterative](cpeit/supervised/) | Pixel | Three learned steps with voltage residual updates |
 | 25 | [FNO](cpeit/supervised/) | Pixel | Fourier neural operator on projected images and coordinates |
+| 31 | [ResMLP](cpeit/supervised/) | Pixel | Residual MLP from voltage channels to pixels |
+| 32 | [POD-DeepONet](cpeit/supervised/) | Pixel | Voltage branch and an image basis learned by proper orthogonal decomposition |
+| 33 | [GIN](cpeit/supervised/) | Pixel | Graph isomorphism network on neighboring tank pixels |
+| 34 | [U-Transformer](cpeit/supervised/) | Pixel | Multiscale attention with image gradients and skip connections |
+| 35 | [Deep-D-bar](cpeit/supervised/) | Pixel | Residual U-Net correction of D-bar reconstructions |
 
 ## Use your own data
 

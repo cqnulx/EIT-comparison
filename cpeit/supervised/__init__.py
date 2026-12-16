@@ -1,11 +1,11 @@
 """Supervised EIT reconstruction on synthetic pairs for the given acquisition."""
 
-from copy import deepcopy
-
 import numpy as np
 import torch
 
 from ..common import pixels
+from ..dbar import DBar
+from .operators import GIN, PODDeepONet, ResMLP, ResidualDBar, UTransformer
 from ..glsl import pixel_model
 from ..regularization import measurement_mask, ridge, _norm_squared
 from .networks import FCUNet, LearnedIterative, UNet, fourier_model
@@ -55,8 +55,34 @@ def _pairs(frame, mask):
     return grid, bg, scale, forward, voltage, labels
 
 
+def _pod_basis(grid, labels):
+    """Compute a spatial basis exclusively from the training conductivity images."""
+    train = labels[:N_TRAIN]
+    mean = np.zeros(32**2)
+    mean[grid["inside"]] = train.mean(0)
+    _, _, modes = np.linalg.svd(train - train.mean(0), full_matrices=False)
+    basis = np.zeros((48, 32**2))
+    basis[:, grid["inside"]] = modes[:48]
+    return basis, mean
+
+
+def _dbar_transform(frame, mask, grid, scale):
+    solver = DBar(frame, mask, grid["centres"])
+
+    def scatter(y):
+        images = np.zeros((len(y), 32**2))
+        images[:, grid["inside"]] = solver.images(y * scale)
+        return images.reshape(-1, 1, 32, 32)
+
+    return scatter
+
+
 def _model(method, grid, forward, voltage, labels):
     """Return the network and the transform applied to both train and test voltages."""
+    if method == "resmlp":
+        return ResMLP(voltage.shape[1]), lambda y: y
+    if method == "pod_deeponet":
+        return PODDeepONet(voltage.shape[1], *_pod_basis(grid, labels)), lambda y: y
     if method == "fc_unet":
         # Fit the initial voltage-to-image layer using only the training fold.
         X = voltage[:N_TRAIN]
@@ -78,7 +104,15 @@ def _model(method, grid, forward, voltage, labels):
     if method == "tikhonov_unet":
         return UNet(), project
 
-    if method != "fno":
+    if method == "u_transformer":
+
+        def with_gradients(y):
+            image = project(y)
+            return np.concatenate([image, *np.gradient(image, axis=(2, 3))], axis=1)
+
+        return UTransformer(), with_gradients
+
+    if method not in ("fno", "gin"):
         raise ValueError(f"Unknown supervised network {method!r}")
 
     def features(y):
@@ -90,6 +124,8 @@ def _model(method, grid, forward, voltage, labels):
             (project(y), np.broadcast_to(coords, (len(y), *coords.shape))), axis=1
         )
 
+    if method == "gin":
+        return GIN(grid["inside"]), features
     return fourier_model(), features
 
 
@@ -114,7 +150,7 @@ def _train(model, inputs, targets, inside):
             raise FloatingPointError("Non-finite supervised validation error")
         if score < best_score:
             best_score = score
-            best = deepcopy(model.state_dict())
+            best = {key: value.detach().clone() for key, value in model.state_dict().items()}
     model.load_state_dict(best)
 
 
@@ -127,7 +163,10 @@ def _reconstruct(frame, method):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     with torch.random.fork_rng(devices=[]):
         torch.random.default_generator.manual_seed(2026)
-        model, transform = _model(method, grid, forward, voltage, labels)
+        if method == "deep_dbar":
+            model, transform = ResidualDBar(), _dbar_transform(frame, mask, grid, scale)
+        else:
+            model, transform = _model(method, grid, forward, voltage, labels)
     model.to(device)
     inside = torch.as_tensor(grid["inside"], device=device)
     inputs = torch.as_tensor(transform(voltage), dtype=torch.float32, device=device)
@@ -160,3 +199,28 @@ def learned_iterative(frame):
 def fno(frame):
     """Predict contrast with a Fourier neural operator on a projected image and coordinates."""
     return _reconstruct(frame, "fno")
+
+
+def resmlp(frame):
+    """Residual MLP from voltage channels to pixels."""
+    return _reconstruct(frame, "resmlp")
+
+
+def pod_deeponet(frame):
+    """Voltage branch and an image basis learned by proper orthogonal decomposition."""
+    return _reconstruct(frame, "pod_deeponet")
+
+
+def gin(frame):
+    """Graph isomorphism network on neighboring tank pixels."""
+    return _reconstruct(frame, "gin")
+
+
+def u_transformer(frame):
+    """Multiscale attention with image gradients and skip connections."""
+    return _reconstruct(frame, "u_transformer")
+
+
+def deep_dbar(frame):
+    """Residual U-Net correction of D-bar reconstructions."""
+    return _reconstruct(frame, "deep_dbar")

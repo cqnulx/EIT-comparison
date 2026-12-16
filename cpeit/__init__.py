@@ -32,6 +32,16 @@ _METHODS = {
     "FC-UNet": ("supervised", "supervised.fc_unet"),
     "Learned-Iterative": ("supervised", "supervised.learned_iterative"),
     "FNO": ("supervised", "supervised.fno"),
+    "D-bar": ("regularization", "dbar.reconstruct"),
+    "Gaussian-MAP": ("regularization", "spatial.gaussian_map"),
+    "OMP": ("regularization", "spatial.omp"),
+    "GaborNet": ("unsupervised", "implicit.gabor_net"),
+    "KAN": ("unsupervised", "implicit.kan"),
+    "ResMLP": ("supervised", "supervised.resmlp"),
+    "POD-DeepONet": ("supervised", "supervised.pod_deeponet"),
+    "GIN": ("supervised", "supervised.gin"),
+    "U-Transformer": ("supervised", "supervised.u_transformer"),
+    "Deep-D-bar": ("supervised", "supervised.deep_dbar"),
 }
 METHODS = tuple(_METHODS)
 CATEGORIES = MappingProxyType(

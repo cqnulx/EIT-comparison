@@ -10,7 +10,7 @@ import numpy as np
 
 import cpeit
 from cpeit.cli import main
-from cpeit.supervised import _pairs, measurement_mask
+from cpeit.supervised import N_TRAIN, _pairs, _pod_basis, measurement_mask
 
 
 class ComparisonTests(unittest.TestCase):
@@ -47,6 +47,24 @@ class ComparisonTests(unittest.TestCase):
                 expected = cpeit.reconstruct(self.frame, method)["conductivity"]
                 result = cpeit.reconstruct(shifted, method)["conductivity"]
                 np.testing.assert_allclose(result, expected, atol=1e-7)
+
+    def test_pod_excludes_validation_labels(self):
+        frame = self.frame
+        grid, _, _, _, _, labels = _pairs(frame, measurement_mask(frame))
+        labels[N_TRAIN:] = np.nan
+        modes, mean = _pod_basis(grid, labels)
+        self.assertTrue(np.isfinite(modes).all() and np.isfinite(mean).all())
+        np.testing.assert_allclose(modes @ modes.T, np.eye(len(modes)), atol=1e-8)
+
+    def test_dbar_is_invariant_to_drive_order(self):
+        frame = self.frame
+        permuted = dict(frame)
+        for key in ("C", "V", "Vref"):
+            permuted[key] = frame[key][::-1]
+        original = cpeit.reconstruct(frame, "D-bar")["conductivity"]
+        result = cpeit.reconstruct(permuted, "D-bar")["conductivity"]
+        self.assertGreater(np.std(original), 1e-4)
+        np.testing.assert_allclose(original, result, atol=1e-7)
 
     def test_blank_frame(self):
         blank = dict(self.frame, V=self.frame["Vref"])
